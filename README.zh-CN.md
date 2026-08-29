@@ -109,6 +109,7 @@ OpenCode 和 OpenClaw 是 legacy/reference material，不是 active service targ
 - `chatgpt-collaboration-harness` 是 Codex 侧的 ChatGPT Pro collaboration skill，不默认安装到 Claude Code。
 - `handoff` 是 explicit-use catalog skill。只有用户明确要求把当前任务状态交给另一个 agent 或 session 时才使用，并通过 [skills/README.md](skills/README.md)、[docs/codex-skills.md](docs/codex-skills.md)、[prompts/setup-codex-skills.md](prompts/setup-codex-skills.md) 查看。
 - `isolated-worktree`, `execute-plan`, `review-feedback-triage`, `focused-debugging` 是经过筛选的 Superpowers workflow 的 lean explicit-use adaptation，不会顺带启用整个 upstream chain。
+- 在 Codex lean mode 中，所有发现的 upstream Superpowers skill 都保持禁用；保留的能力由 native bounded agent 和四个 explicit-use adaptation 提供。
 
 Memory 是 recall layer，不是 source of truth。当前 user instruction、repo docs、scripts、tests、`AGENTS.md` 和 observed runtime output 优先。
 
@@ -278,6 +279,7 @@ ownership、update flow、source-of-truth boundary 与 generated-artifact policy
 - model 和 reasoning 的选择独立于 Superpowers 选择。选择 `skip` 或 `manual` 不会选择、固定或更改 model 或 reasoning level。
 - Codex 可以单独使用 Codex App curated Superpowers plugin；installer 也支持用于 local skill discovery 的 manual ~/.codex/superpowers fallback。
 - Claude Superpowers 也是 optional，并且与本仓库 generated `process-first-agents` plugin 相互独立。只有用户明确选择时才安装或更新；`process-first-agents` 不依赖 Superpowers。
+- 用户选择 Codex lean mode 后，target-local 条目会禁用所有发现的 upstream skill；`scripts/audit_agent_stack.py` 会检测未覆盖的 plugin path 和新的 upstream skill。
 
 同时启用 Codex App curated Superpowers plugin 和 manual fallback 可能产生重复的 skill 条目。若非有意，请只使用一条 discovery path。
 
@@ -315,7 +317,7 @@ plugin root；cached install 也可能位于其他位置。替换 cached install
 
 ## Agent Stack Audit
 
-检查 Codex、Claude Code、optional Superpowers state 和 generated Claude plugin bundle:
+检查 Codex、Claude Code、optional Superpowers state、推断出的 Codex lean-mode coverage 和 generated Claude plugin bundle:
 
 ```bash
 python3 scripts/audit_agent_stack.py

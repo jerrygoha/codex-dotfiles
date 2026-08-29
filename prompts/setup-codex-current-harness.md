@@ -11,6 +11,8 @@ Follow these rules exactly:
    - Preserve existing machine-local selections and unmanaged runtime sections.
    - On a fresh target, leave model and reasoning unset so Codex inherits supported defaults.
    - Apply an explicit model or effort only when the user chooses one the target supports.
+   - When the user wants low-cost parallel volume, map only the bounded routine worker to a fast
+     target-supported model and useful effort. Keep lead and assurance roles inherited or stronger.
    - Keep model and reasoning selection independent of the optional Superpowers mode.
    - When account-specific availability cannot be enumerated, retain inheritance and report it.
    - Do not install or reconfigure a runtime solely to inspect it.
@@ -24,9 +26,9 @@ Follow these rules exactly:
    - Inspect current skill and plugin discovery before changing it. Use the target-supported plugin
      or skill settings, and derive every path-specific entry from this target rather than copying
      another machine's configuration.
-   - In lean mode, install only approved catalog skills and keep the four Superpowers adaptations
-     explicit-use. Keep existing full upstream discovery unchanged until the user approves disabling
-     or uninstalling it.
+   - After the user chooses lean mode, disable every discovered full-upstream Superpowers skill with
+     target-local `skills.config`, install only approved catalog skills, and keep the four lean
+     adaptations explicit-use.
    - In full upstream mode, separately ask whether the user wants the optional manual Codex
      Superpowers checkout.
    - Do not install or update it automatically.
@@ -36,7 +38,8 @@ Follow these rules exactly:
    - Model and reasoning selection is independent of the Superpowers choice.
    - Warn that enabling both curated and manual discovery can create duplicate skill entries.
    - When disabling current curated skills, derive each `skills.config` folder from this target and
-     re-resolve it after plugin updates; do not copy another machine's versioned cache paths.
+     re-resolve it after plugin updates; do not copy another machine's versioned cache paths. Run the
+     agent-stack audit so new cache roots or upstream skills cannot silently restore a partial chain.
 8a. Ask separately whether the user wants Basic Memory and whether the user wants Computer Use or
     browser control.
    - Do not install or enable either capability before its own approval.

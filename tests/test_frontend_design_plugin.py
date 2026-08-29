@@ -45,7 +45,13 @@ def copy_render_repository(destination: Path) -> None:
     shutil.copytree(
         REPO_ROOT,
         destination,
-        ignore=shutil.ignore_patterns(".git", "__pycache__", "plugins"),
+        ignore=shutil.ignore_patterns(
+            ".git",
+            ".benchmarks",
+            ".tools",
+            "__pycache__",
+            "plugins",
+        ),
     )
 
 

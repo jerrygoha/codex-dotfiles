@@ -58,8 +58,8 @@ result that satisfies the request.
   performance skills remain active only when representative benchmarks show a net gain.
 - Delegate disjoint work only when the current host/runtime provides it and parallel ownership creates
   clear leverage. Give each worker one bounded outcome, minimal self-contained context, one owner,
-  direct evidence, and a stop condition. Prefer a fresh context; include shared history only when
-  correctness depends on it.
+  direct evidence, and a stop condition. Keep workflow activation with the lead; share history only
+  when correctness requires it.
 - Choose at most one assurance sidecar by default. Accept source-grounded worker results without
   repeating them, and stop work that is satisfied, superseded, overlapping, or blocked.
 - Record durable lessons only when requested or explicitly authorized.

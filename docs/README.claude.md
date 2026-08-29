@@ -72,6 +72,10 @@ Inspect the active runtime with `claude --help`; use `/model` and `/effort` in C
 
 Start routine work at the inherited or medium session effort when supported, compare a lower level on representative tasks, and raise effort only for a measured quality gain. The repository carries no paid-plan ceiling, and model or reasoning selection remains independent of the optional Superpowers choice.
 
+A Codex target's low-cost worker model mapping is not portable to Claude Code. Generated Claude
+agents keep `model: inherit`; make any supported session or role choice through the current Claude
+runtime instead of copying Codex model names or effort levels.
+
 ## Target-Local Skill Mode
 
 Choose one mode for the target: lean catalog skills, full upstream Superpowers, or neither. Lean is

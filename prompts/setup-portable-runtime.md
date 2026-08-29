@@ -15,6 +15,8 @@ Before changing anything:
   machine paths out of the repository;
 - ask what name the agent should use, and keep the rendered name local;
 - preserve the target model and reasoning selection, or inherit supported defaults on a fresh target.
+- when low-cost parallel volume is requested and the target supports per-role selection, map only
+  bounded routine workers to a fast low-cost option; keep assurance roles inherited or stronger;
 
 Ask for these decisions separately:
 1. skill mode: lean catalog skills, full upstream Superpowers, or neither;
@@ -26,6 +28,8 @@ specific approval. Derive every path-specific setting from this target instead o
 machine's config.
 
 Install the smallest supported shared instruction surface. Add only approved roles and skills.
+For lean mode, disable full-upstream discovery only through target-supported controls after approval;
+do not translate Codex cache paths or model names into another runtime.
 Start one fresh session and prove instruction or skill discovery with one read-only case. Report the
 target, installed files, inherited or selected model policy, optional capability decisions, direct
 evidence, and unsupported features without claiming first-class support.

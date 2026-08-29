@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -23,6 +24,27 @@ CLI_CHECKS = (
 FAILING_STATUSES = {"dirty", "error", "update-available"}
 VERSION_PATTERN = re.compile(r"\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?")
 CLAUDE_PLUGIN_ROOT = Path("plugins/process-first-agents")
+SUPERPOWERS_SKILL_NAMES = frozenset(
+    {
+        "brainstorming",
+        "dispatching-parallel-agents",
+        "executing-plans",
+        "finishing-a-development-branch",
+        "receiving-code-review",
+        "requesting-code-review",
+        "subagent-driven-development",
+        "systematic-debugging",
+        "test-driven-development",
+        "using-git-worktrees",
+        "using-superpowers",
+        "verification-before-completion",
+        "writing-plans",
+        "writing-skills",
+    }
+)
+REMOTE_SUPERPOWERS_CACHE = Path(
+    "plugins/cache/openai-curated-remote/superpowers"
+)
 
 
 @dataclass(frozen=True)
@@ -302,6 +324,150 @@ def check_superpowers(superpowers_path: Path, agents_home: Path, online: bool) -
     )
 
 
+def read_skill_config(config_path: Path) -> list[dict[str, object]]:
+    with config_path.open("rb") as config_file:
+        config = tomllib.load(config_file)
+
+    skills = config.get("skills", {})
+    if not isinstance(skills, dict):
+        raise ValueError("[skills] must be a table")
+    entries = skills.get("config", [])
+    if not isinstance(entries, list):
+        raise ValueError("skills.config must be an array of tables")
+    if not all(isinstance(entry, dict) for entry in entries):
+        raise ValueError("every skills.config entry must be a table")
+    return entries
+
+
+def configured_superpowers_roots(
+    entries: list[dict[str, object]],
+) -> tuple[set[Path], dict[Path, bool | None]]:
+    roots: set[Path] = set()
+    enabled_by_path: dict[Path, bool | None] = {}
+
+    for entry in entries:
+        raw_path = entry.get("path")
+        if not isinstance(raw_path, str):
+            continue
+        path = Path(raw_path).expanduser().resolve()
+        if path.parent.name != "skills" or "superpowers" not in path.parts:
+            continue
+        roots.add(path.parent)
+        enabled = entry.get("enabled")
+        enabled_by_path[path] = enabled if isinstance(enabled, bool) else None
+
+    return roots, enabled_by_path
+
+
+def discover_remote_superpowers_roots(codex_home: Path) -> set[Path]:
+    cache_root = codex_home.expanduser() / REMOTE_SUPERPOWERS_CACHE
+    install_marker = cache_root / ".codex-remote-plugin-install.json"
+    if not install_marker.is_file():
+        return set()
+    return {
+        path.resolve()
+        for path in cache_root.glob("*/skills")
+        if path.is_dir()
+    }
+
+
+def discover_manual_superpowers_roots(agents_home: Path | None) -> set[Path]:
+    if agents_home is None:
+        return set()
+    link_path = agents_home.expanduser() / "skills" / "superpowers"
+    if not link_path.is_symlink() or not link_path.exists():
+        return set()
+    return {link_path.resolve()}
+
+
+def check_codex_superpowers_skills(
+    codex_home: Path,
+    agents_home: Path | None = None,
+) -> CheckResult:
+    """Validate an inferred Codex lean-mode Superpowers configuration.
+
+    A target is treated as lean only after at least one upstream skill has an explicit
+    ``enabled = false`` entry. Full or unmanaged upstream discovery remains a valid optional mode.
+    """
+
+    home = codex_home.expanduser()
+    config_path = home / "config.toml"
+    entries: list[dict[str, object]] = []
+
+    if config_path.exists():
+        try:
+            entries = read_skill_config(config_path)
+        except (OSError, tomllib.TOMLDecodeError, ValueError) as err:
+            return CheckResult(
+                name="codex-superpowers-skills",
+                status="error",
+                required=False,
+                detail=f"could not read {config_path}: {err}",
+            )
+
+    configured_roots, enabled_by_path = configured_superpowers_roots(entries)
+    remote_roots = discover_remote_superpowers_roots(home)
+    manual_roots = discover_manual_superpowers_roots(agents_home)
+    roots = configured_roots | remote_roots | manual_roots
+
+    if not roots:
+        return CheckResult(
+            name="codex-superpowers-skills",
+            status="disabled",
+            required=False,
+            detail="no curated or configured upstream Superpowers skill root was found",
+        )
+
+    lean_mode = any(enabled is False for enabled in enabled_by_path.values())
+    if not lean_mode:
+        return CheckResult(
+            name="codex-superpowers-skills",
+            status="active",
+            required=False,
+            detail="upstream Superpowers discovery is present without lean disable entries",
+        )
+
+    problems: list[str] = []
+    for root in sorted(roots):
+        discovered = {
+            path.name
+            for path in root.iterdir()
+            if path.is_dir() and (path / "SKILL.md").is_file()
+        } if root.is_dir() else set()
+        missing_names = sorted(SUPERPOWERS_SKILL_NAMES - discovered)
+        unexpected_names = sorted(discovered - SUPERPOWERS_SKILL_NAMES)
+        uncovered_names = sorted(
+            name
+            for name in discovered & SUPERPOWERS_SKILL_NAMES
+            if enabled_by_path.get((root / name).resolve()) is not False
+        )
+
+        if missing_names:
+            problems.append(f"{root}: missing upstream skills {', '.join(missing_names)}")
+        if unexpected_names:
+            problems.append(f"{root}: new upstream skills {', '.join(unexpected_names)}")
+        if uncovered_names:
+            problems.append(f"{root}: not disabled {', '.join(uncovered_names)}")
+
+    if problems:
+        return CheckResult(
+            name="codex-superpowers-skills",
+            status="error",
+            required=False,
+            detail="; ".join(problems),
+        )
+
+    return CheckResult(
+        name="codex-superpowers-skills",
+        status="disabled",
+        required=False,
+        detail=(
+            f"lean mode disables all {len(SUPERPOWERS_SKILL_NAMES)} reviewed upstream "
+            "skills across every active configured root"
+        ),
+    )
+
+
 def load_renderer_module(repo_root: Path):
     renderer_path = repo_root / "scripts" / "render_claude_plugin.py"
     spec = importlib.util.spec_from_file_location("render_claude_plugin_for_audit", renderer_path)
@@ -384,6 +550,7 @@ def run_audit(
     agents_home: Path,
     online: bool,
     repo_only: bool = False,
+    codex_home: Path | None = None,
 ) -> list[CheckResult]:
     if repo_only:
         return [check_claude_generated_bundle(repo_root)]
@@ -393,6 +560,8 @@ def run_audit(
         for name, command, package_name, required in CLI_CHECKS
     ]
     checks.append(check_superpowers(superpowers_path, agents_home, online))
+    if codex_home is not None:
+        checks.append(check_codex_superpowers_skills(codex_home, agents_home))
     checks.append(check_claude_generated_bundle(repo_root))
     return checks
 
@@ -442,6 +611,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Path to the local agents home that contains skills/superpowers.",
     )
     parser.add_argument(
+        "--codex-home",
+        default="~/.codex",
+        help="Path to the Codex home whose target-local skill mode should be audited.",
+    )
+    parser.add_argument(
         "--online",
         action="store_true",
         help="Fetch latest package/git metadata from npm and remote git endpoints.",
@@ -477,6 +651,7 @@ def main(argv: list[str]) -> int:
         Path(args.agents_home),
         args.online,
         args.repo_only,
+        Path(args.codex_home),
     )
     failed = should_fail(checks, args.strict)
 

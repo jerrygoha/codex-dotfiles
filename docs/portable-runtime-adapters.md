@@ -30,7 +30,9 @@ Before writing target configuration:
 1. Identify the exact client, version, user-level instruction file, skill directory, and supported
    MCP or hook mechanism.
 2. Preserve the target's model and reasoning selection. On a fresh target, inherit its supported
-   defaults; select an explicit model or effort only after the user chooses an available value.
+   defaults; select an explicit model or effort only after the user chooses an available value. If
+   the target supports per-role selection and low-cost parallel volume is requested, map only
+   bounded routine workers to a fast low-cost option and keep assurance roles inherited or stronger.
 3. Render the partner name only into local output. Keep `{{PARTNER_NAME}}` in tracked sources.
 4. Install the smallest supported surface: shared instructions first, then approved roles and skills.
 5. Start one fresh session and prove that the target loads the intended instructions or one selected
@@ -44,7 +46,8 @@ adapter rather than first-class support.
 Choose one target-local mode with the user:
 
 - **Lean:** install approved catalog skills; keep `karpathy-guidelines` as the portable base and the
-  four Superpowers adaptations explicit-use.
+  four Superpowers adaptations explicit-use. Disable full-upstream discovery only through controls
+  the target documents and only after the user chooses lean mode.
 - **Full upstream:** use the target's supported upstream Superpowers package after approval.
 - **Neither:** use the shared prompt without extra workflow skills.
 

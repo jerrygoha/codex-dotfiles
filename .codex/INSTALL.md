@@ -18,9 +18,12 @@ Codex App curated Superpowers plugin; this installer still supports the
 manual ~/.codex/superpowers fallback for local skill discovery. Avoid enabling both discovery paths
 unless duplicate skill entries are intentional.
 
-Lean-mode `skills.config` paths are target-local. Resolve the current discovered skill folders from
-this machine and re-resolve them after curated plugin updates; never copy another machine's
-versioned plugin cache paths.
+After the user chooses lean mode, disable every discovered upstream Superpowers skill with
+target-local `skills.config` entries and keep the four lean adaptations explicit-use. Resolve the
+current skill folders from this machine and re-resolve them after curated plugin updates; never copy
+another machine's versioned plugin cache paths. `python3 scripts/audit_agent_stack.py` infers this
+mode from explicit disable entries and flags incomplete coverage, new cache paths, and new upstream
+skills.
 
 Basic Memory and Computer Use or browser control are separate optional choices. Ask about each one
 independently and keep MCP commands, hooks, mappings, app paths, permissions, auth state, and browser
@@ -90,4 +93,7 @@ fresh task after installation.
 
 The shared templates carry no model or reasoning pin. Inspect the active runtime and inherit the
 models and reasoning levels the user's account and organization actually support. This selection is
-independent of the optional Superpowers mode.
+independent of the optional Superpowers mode. When low-cost parallel volume is requested, map only
+the bounded routine worker to a fast target-supported model and useful effort; keep lead and
+assurance roles inherited or stronger. Never copy a model identifier or effort level from another
+machine without checking support.

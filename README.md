@@ -119,6 +119,7 @@ The public baseline is deliberately thin.
 - `chatgpt-collaboration-harness` is a Codex-side collaboration skill for carefully scoped ChatGPT Pro work. It is not installed into Claude Code by default.
 - `handoff` is an explicit-use catalog skill. Use it only when the user explicitly asks to package current task state for another agent or session; review it through [skills/README.md](skills/README.md), [docs/codex-skills.md](docs/codex-skills.md), and [prompts/setup-codex-skills.md](prompts/setup-codex-skills.md).
 - `isolated-worktree`, `execute-plan`, `review-feedback-triage`, and `focused-debugging` are compact explicit-use adaptations of selected Superpowers workflows. They provide those workflows without activating the full upstream chain.
+- In Codex lean mode, every discovered upstream Superpowers skill is disabled. Native bounded agents and the four explicit-use adaptations provide the retained capabilities without the automatic chain.
 
 Memory and prior summaries are recall layers, not sources of truth. Current user instructions, repo docs, scripts, tests, `AGENTS.md`, and observed runtime output win when they conflict.
 
@@ -322,6 +323,7 @@ The thin process-first core works without Superpowers. Superpowers is optional a
 - Model and reasoning selection is independent of the Superpowers choice. Choosing `skip` or `manual` does not select, pin, or change a model or reasoning level.
 - Codex can separately use the Codex App curated Superpowers plugin, while the installer supports a manual ~/.codex/superpowers fallback for local skill discovery.
 - Claude Superpowers is also optional and is separate from this repository's generated `process-first-agents` plugin. Install or update it only after an explicit user choice; `process-first-agents` does not require Superpowers.
+- After a user selects Codex lean mode, target-local entries disable every discovered upstream skill; `scripts/audit_agent_stack.py` flags uncovered plugin paths and new upstream skills.
 
 Avoid enabling both the Codex App curated Superpowers plugin and the manual fallback unless duplicate skill entries are intentional.
 
@@ -367,7 +369,8 @@ If `git status --short --branch` is not clean, stop and decide whether the local
 
 ## Agent Stack Audit
 
-Run the local audit before or after updates to check Codex, Claude Code, optional Superpowers state, and the generated Claude plugin bundle:
+Run the local audit before or after updates to check Codex, Claude Code, optional Superpowers state,
+inferred Codex lean-mode coverage, and the generated Claude plugin bundle:
 
 ```bash
 python3 scripts/audit_agent_stack.py

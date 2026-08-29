@@ -130,6 +130,10 @@ Claude Code install: optional and explicit only; review the target runtime first
 
 These adaptations preserve useful workflow outcomes from `obra/superpowers` `v6.2.0` while removing automatic planning, review, test, delegation, and branch-finishing chains. Each one is compact, explicit-use only, and licensed under the upstream MIT terms recorded in its directory.
 
+On a Codex target that chooses lean mode, disable every discovered upstream Superpowers skill and
+keep only these adaptations available for explicit use. The agent-stack audit compares the active
+curated root with the reviewed upstream catalog so plugin-version or new-skill drift becomes visible.
+
 Benchmark behavior-oriented guidance as `vanilla -> upstream -> lean adaptation`. Keep a performance-oriented skill only when repeated task quality justifies its token and latency cost. Workflow skills may remain available because explicit invocation provides a capability the vanilla runtime does not provide automatically.
 
 ### isolated-worktree

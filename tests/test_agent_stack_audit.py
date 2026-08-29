@@ -73,6 +73,50 @@ class AgentStackAuditTests(unittest.TestCase):
         (skill_home / "superpowers").symlink_to(target)
         return agents_home
 
+    def create_curated_superpowers(
+        self,
+        root: Path,
+        audit,
+        *,
+        version: str = "6.3.0",
+        extra_skills: tuple[str, ...] = (),
+    ) -> tuple[Path, Path]:
+        codex_home = root / ".codex"
+        cache_root = codex_home / audit.REMOTE_SUPERPOWERS_CACHE
+        cache_root.mkdir(parents=True, exist_ok=True)
+        (cache_root / ".codex-remote-plugin-install.json").write_text(
+            "{}\n",
+            encoding="utf-8",
+        )
+        skills_root = cache_root / version / "skills"
+        for name in (*sorted(audit.SUPERPOWERS_SKILL_NAMES), *extra_skills):
+            skill_dir = skills_root / name
+            skill_dir.mkdir(parents=True)
+            (skill_dir / "SKILL.md").write_text("test skill\n", encoding="utf-8")
+        return codex_home, skills_root
+
+    def write_disabled_skill_config(
+        self,
+        codex_home: Path,
+        skills_root: Path,
+        names: set[str] | frozenset[str],
+        *,
+        enabled_name: str | None = None,
+    ) -> None:
+        lines = []
+        for name in sorted(names):
+            enabled = "true" if name == enabled_name else "false"
+            lines.extend(
+                (
+                    "[[skills.config]]",
+                    f'path = "{skills_root / name}"',
+                    f"enabled = {enabled}",
+                    "",
+                )
+            )
+        codex_home.mkdir(parents=True, exist_ok=True)
+        (codex_home / "config.toml").write_text("\n".join(lines), encoding="utf-8")
+
     def test_parse_version_handles_current_cli_formats(self) -> None:
         audit = load_audit_module()
 
@@ -236,6 +280,124 @@ class AgentStackAuditTests(unittest.TestCase):
 
                 self.assertEqual(result.status, "dirty")
                 self.assertTrue(audit.should_fail([result], strict=False))
+
+    def test_codex_lean_mode_disables_every_reviewed_upstream_skill(self) -> None:
+        audit = load_audit_module()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            codex_home, skills_root = self.create_curated_superpowers(
+                Path(tmpdir),
+                audit,
+                version="9.1.0",
+            )
+            self.write_disabled_skill_config(
+                codex_home,
+                skills_root,
+                audit.SUPERPOWERS_SKILL_NAMES,
+            )
+
+            result = audit.check_codex_superpowers_skills(codex_home)
+
+            self.assertEqual(result.status, "disabled", msg=result.detail)
+            self.assertIn("all 14", result.detail)
+            self.assertFalse(audit.should_fail([result], strict=True))
+
+    def test_codex_lean_mode_flags_enabled_or_uncovered_upstream_skills(self) -> None:
+        audit = load_audit_module()
+        for state in ("enabled", "missing"):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as tmpdir:
+                codex_home, skills_root = self.create_curated_superpowers(Path(tmpdir), audit)
+                names = set(audit.SUPERPOWERS_SKILL_NAMES)
+                enabled_name = None
+                if state == "enabled":
+                    enabled_name = "writing-plans"
+                else:
+                    names.remove("writing-plans")
+                self.write_disabled_skill_config(
+                    codex_home,
+                    skills_root,
+                    names,
+                    enabled_name=enabled_name,
+                )
+
+                result = audit.check_codex_superpowers_skills(codex_home)
+
+                self.assertEqual(result.status, "error", msg=result.detail)
+                self.assertIn("writing-plans", result.detail)
+                self.assertTrue(audit.should_fail([result], strict=False))
+
+    def test_codex_lean_mode_flags_new_upstream_skill_after_plugin_update(self) -> None:
+        audit = load_audit_module()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            codex_home, skills_root = self.create_curated_superpowers(
+                Path(tmpdir),
+                audit,
+                extra_skills=("new-upstream-workflow",),
+            )
+            self.write_disabled_skill_config(
+                codex_home,
+                skills_root,
+                audit.SUPERPOWERS_SKILL_NAMES,
+            )
+
+            result = audit.check_codex_superpowers_skills(codex_home)
+
+            self.assertEqual(result.status, "error", msg=result.detail)
+            self.assertIn("new-upstream-workflow", result.detail)
+
+    def test_codex_lean_mode_flags_uncovered_plugin_version_root(self) -> None:
+        audit = load_audit_module()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            codex_home, configured_root = self.create_curated_superpowers(root, audit)
+            _, updated_root = self.create_curated_superpowers(
+                root,
+                audit,
+                version="6.4.0",
+            )
+            self.write_disabled_skill_config(
+                codex_home,
+                configured_root,
+                audit.SUPERPOWERS_SKILL_NAMES,
+            )
+
+            result = audit.check_codex_superpowers_skills(codex_home)
+
+            self.assertEqual(result.status, "error", msg=result.detail)
+            self.assertIn(str(updated_root), result.detail)
+            self.assertIn("not disabled", result.detail)
+
+    def test_codex_lean_mode_flags_active_manual_discovery(self) -> None:
+        audit = load_audit_module()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            codex_home, configured_root = self.create_curated_superpowers(root, audit)
+            self.write_disabled_skill_config(
+                codex_home,
+                configured_root,
+                audit.SUPERPOWERS_SKILL_NAMES,
+            )
+            manual_root = root / "manual-superpowers" / "skills"
+            for name in audit.SUPERPOWERS_SKILL_NAMES:
+                skill_dir = manual_root / name
+                skill_dir.mkdir(parents=True)
+                (skill_dir / "SKILL.md").write_text("test skill\n", encoding="utf-8")
+            agents_home = self.create_agents_symlink(root, manual_root)
+
+            result = audit.check_codex_superpowers_skills(codex_home, agents_home)
+
+            self.assertEqual(result.status, "error", msg=result.detail)
+            self.assertIn(str(manual_root), result.detail)
+            self.assertIn("not disabled", result.detail)
+
+    def test_codex_full_upstream_mode_remains_a_valid_optional_state(self) -> None:
+        audit = load_audit_module()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            codex_home, _ = self.create_curated_superpowers(Path(tmpdir), audit)
+
+            result = audit.check_codex_superpowers_skills(codex_home)
+
+            self.assertEqual(result.status, "active", msg=result.detail)
+            self.assertFalse(audit.should_fail([result], strict=True))
 
     def test_claude_generated_bundle_matches_renderer(self) -> None:
         audit = load_audit_module()

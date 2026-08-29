@@ -152,6 +152,7 @@ class PromptCorpusPolicyTests(unittest.TestCase):
             "Stop or cancel work",
             "at most one assurance sidecar",
             "source-grounded worker evidence",
+            "worker capability selection",
         )
         for phrase in expected:
             self.assertIn(phrase, text)
@@ -160,7 +161,14 @@ class PromptCorpusPolicyTests(unittest.TestCase):
         text = (CANONICAL_ROLE_DIR / "worker.md").read_text(encoding="utf-8")
         self.assertIn("one bounded routine implementation outcome", text)
         self.assertIn("further delegation remain with the lead", text)
+        self.assertIn("Use only task-specific capabilities assigned in the brief", text)
         self.assertNotIn("Delegate independent work", text)
+
+    def test_planner_keeps_detailed_plan_and_workflow_activation_explicit(self):
+        text = (CANONICAL_ROLE_DIR / "planner.md").read_text(encoding="utf-8")
+        self.assertIn("return a short plan", text)
+        self.assertIn("persistent step-level plan only when", text)
+        self.assertIn("does not activate execution, review, or delegation workflows", text)
 
     def test_debugger_can_continue_when_fix_requested(self):
         text = (CANONICAL_ROLE_DIR / "debugger.md").read_text(encoding="utf-8")

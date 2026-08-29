@@ -110,6 +110,7 @@ auto-eva のような private project skill はこの public repository にコ�
 - `chatgpt-collaboration-harness` は Codex 側の ChatGPT Pro collaboration skill です。Claude Code にはデフォルトで入れません。
 - `handoff` は explicit-use catalog skill です。別の agent や session に現在の作業状態を渡すようユーザーが明示的に求めた場合だけ使い、[skills/README.md](skills/README.md)、[docs/codex-skills.md](docs/codex-skills.md)、[prompts/setup-codex-skills.md](prompts/setup-codex-skills.md) から確認します。
 - `isolated-worktree`, `execute-plan`, `review-feedback-triage`, `focused-debugging` は、選択した Superpowers workflow の lean explicit-use adaptation です。upstream chain 全体を有効化せず、必要な workflow だけを提供します。
+- Codex lean mode では、検出された upstream Superpowers skill をすべて無効化します。維持する機能は native bounded agent と 4 つの explicit-use adaptation で提供します。
 
 Memory は recall layer であり source of truth ではありません。現在の user instruction、repo docs、scripts、tests、`AGENTS.md`、observed runtime output が優先されます。
 
@@ -280,6 +281,7 @@ ownership、update flow、source-of-truth boundary、generated-artifact policy �
 - model と reasoning の選択は Superpowers の選択から独立しています。`skip` または `manual` を選んでも model や reasoning level は選択・固定・変更されません。
 - Codex App curated Superpowers plugin は別に利用でき、installer は local skill discovery 用の manual ~/.codex/superpowers fallback をサポートします。
 - Claude Superpowers も optional で、この repository の generated `process-first-agents` plugin とは別です。ユーザーが明示的に選択した場合だけ install または update し、`process-first-agents` は Superpowers を必要としません。
+- ユーザーが Codex lean mode を選ぶと、target-local entry ですべての検出済み upstream skill を無効化します。`scripts/audit_agent_stack.py` は未対応の plugin path と新しい upstream skill を検出します。
 
 Codex App curated Superpowers plugin と manual fallback の両方を有効にすると、重複する skill 項目 が生じる可能性があります。意図しない場合は discovery path を一つだけ使います。
 
@@ -318,7 +320,7 @@ session で discovery を確認します。
 
 ## Agent Stack Audit
 
-Codex, Claude Code, optional Superpowers state, generated Claude plugin bundle を確認します。
+Codex, Claude Code, optional Superpowers state, 推定された Codex lean-mode coverage, generated Claude plugin bundle を確認します。
 
 ```bash
 python3 scripts/audit_agent_stack.py

@@ -66,7 +66,11 @@ user explicitly opts in to installing or updating the manual fallback.
 python3 scripts/audit_agent_stack.py
 ```
 
-The default audit is offline and read-only. It checks the local Codex CLI, Claude Code CLI, the `~/.codex/superpowers` checkout, the `~/.agents/skills/superpowers` symlink, and the generated Claude plugin bundle. Use `--online` only when you want current npm and remote git drift checks.
+The default audit is offline and read-only. It checks the local Codex CLI, Claude Code CLI, the
+`~/.codex/superpowers` checkout, the `~/.agents/skills/superpowers` symlink, inferred Codex lean-mode
+coverage across active curated and manual Superpowers roots, and the generated Claude plugin bundle.
+It flags a new plugin path or upstream skill before lean mode can silently become partial. Use
+`--online` only when you want current npm and remote git drift checks.
 
 ## Models And Reasoning
 
@@ -76,7 +80,14 @@ The public Codex templates carry no model or effort pin.
 - **Fresh Codex target:** the installer writes no model or effort pin, so the target runtime and account choose their supported defaults.
 - **Explicit local choice:** set a model or effort only after the target runtime confirms support. Keep the choice in the target's local config rather than the public template.
 
-For Hun's current runtime, routine root and coordination work use medium effort with concise reasoning summaries and medium response verbosity. Specialist roles may use more effort where the task shape warrants it. These are machine-local selections, not repository defaults.
+For a target that prioritizes low-cost parallel volume, map only the bounded routine worker role to a
+fast, low-cost model the current account exposes, using the highest useful effort that still wins on
+representative tasks. Keep lead and assurance roles inherited or on a stronger target-supported
+model. Hun's current machine maps the routine worker to Luna at max effort; that mapping is local and
+is not copied by this repository. Luna is the official fast, narrow, high-volume option, while max
+effort is intended for demanding reasoning and increases token use and latency. Keep max as Hun's
+current preference, then compare it with medium on representative routine-worker cases before calling
+it the faster setting. See the [official Codex subagent guidance](https://developers.openai.com/codex/subagents).
 
 Use medium as the balanced starting point and compare one lower level on representative tasks. Raise effort only when a repeated quality gain justifies the added tokens and latency. This policy is independent of the optional Superpowers mode.
 
@@ -89,14 +100,24 @@ plugin or skill controls. Derive every path-specific skill entry from that targe
 plugin cache path and version are not portable configuration.
 
 Lean mode installs only selected catalog skills. `karpathy-guidelines` is the public base;
-`hun-engineering-loop` is Hun-local. The four Superpowers adaptations remain explicit-use. Full mode
-may use the curated plugin or the optional manual checkout after approval; running both can create
-duplicate discovery. Model and reasoning policy remains independent of this choice.
+`hun-engineering-loop` is Hun-local. After the user chooses lean mode, disable every discovered
+upstream Superpowers skill with target-local `skills.config` entries and keep the four lean
+adaptations explicit-use. Full mode may use the curated plugin or the optional manual checkout after
+approval; running both can create duplicate discovery. Model and reasoning policy remains
+independent of this choice.
 
 Codex `skills.config` entries are target-local and identify the current skill folder. Curated plugin
 cache versions can change, so resolve the current discovered Superpowers directories again after a
-plugin update. Do not copy another machine's versioned cache paths into config. Start a fresh task
-after changing skill enablement and verify discovery once.
+plugin update. Do not copy another machine's versioned cache paths into config. The agent-stack audit
+infers lean mode from explicit disable entries and rejects incomplete coverage or upstream catalog
+drift. Start a fresh task after changing skill enablement and verify discovery once.
+
+The public template uses `agents.max_threads`, a supported legacy alias in the
+[official configuration reference](https://developers.openai.com/codex/config-reference), because it
+also loads on older Codex clients. Translate it to the canonical
+`agents.max_concurrent_threads_per_session` only after the target client proves support. The template
+keeps `agents.max_depth = 1` for the V1 backend; V2 ignores that key, so lead-owned workflow
+activation remains the portable nested-delegation guard.
 
 ## Optional Runtime Capabilities
 

@@ -434,6 +434,20 @@ class ReadmeDocsTests(unittest.TestCase):
                     message=f"{relative} must preserve default-skip semantics",
                 )
 
+    def test_all_readmes_define_codex_lean_mode_as_full_upstream_disable(self) -> None:
+        expectations = {
+            "README.md": "every discovered upstream Superpowers skill is disabled",
+            "README.ko.md": "발견된 upstream Superpowers skill을 모두 비활성화합니다",
+            "README.ja.md": "検出された upstream Superpowers skill をすべて無効化します",
+            "README.zh-CN.md": "所有发现的 upstream Superpowers skill 都保持禁用",
+        }
+
+        for relative, phrase in expectations.items():
+            with self.subTest(relative=relative):
+                contents = (REPO_ROOT / relative).read_text(encoding="utf-8")
+                self.assertIn("Codex lean mode", contents)
+                self.assertIn(phrase, contents)
+
     def test_readme_links_vibe_coding_guardrails(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
 

@@ -121,6 +121,7 @@ auto-eva 같은 private project skill은 이 public repository에 커밋하지 �
 - `chatgpt-collaboration-harness`는 Codex 쪽에서 ChatGPT Pro와 협업할 때 쓰는 선택 skill입니다. Claude Code에는 기본 설치하지 않습니다.
 - `handoff`는 explicit-use catalog skill입니다. 사용자가 다른 agent나 session으로 현재 작업 상태를 전달해 달라고 명시적으로 요청할 때만 사용하며, [skills/README.md](skills/README.md), [docs/codex-skills.md](docs/codex-skills.md), [prompts/setup-codex-skills.md](prompts/setup-codex-skills.md)를 통해 검토합니다.
 - `isolated-worktree`, `execute-plan`, `review-feedback-triage`, `focused-debugging`은 선별한 Superpowers workflow의 lean explicit-use adaptation입니다. 전체 upstream chain을 활성화하지 않고 필요한 workflow만 제공합니다.
+- Codex lean mode에서는 발견된 upstream Superpowers skill을 모두 비활성화합니다. 유지할 기능은 native bounded agent와 네 개의 explicit-use adaptation으로 제공합니다.
 
 Memory와 이전 요약은 recall layer일 뿐 source of truth가 아닙니다. 충돌하면 현재 사용자 지시, repo docs, scripts, tests, `AGENTS.md`, 실제 runtime output이 이깁니다.
 
@@ -316,6 +317,7 @@ flowchart TB
 - model과 reasoning 선택은 Superpowers 선택과 독립적입니다. `skip` 또는 `manual`을 선택해도 model이나 reasoning level을 선택·고정·변경하지 않습니다.
 - Codex는 별도로 Codex App curated Superpowers plugin을 사용할 수 있고, installer는 local skill discovery를 위한 manual ~/.codex/superpowers fallback을 지원합니다.
 - Claude Superpowers도 optional이며 이 레포의 generated `process-first-agents` plugin과 별개입니다. 사용자가 명시적으로 선택한 경우에만 설치하거나 업데이트하며, `process-first-agents`는 Superpowers를 요구하지 않습니다.
+- 사용자가 Codex lean mode를 선택하면 target-local 항목으로 발견된 upstream skill을 모두 끕니다. `scripts/audit_agent_stack.py`는 빠진 plugin path와 새 upstream skill을 감지합니다.
 
 Codex App curated Superpowers plugin과 manual fallback을 동시에 켜면 중복 skill 항목이 생길 수 있습니다. 의도한 게 아니라면 discovery path는 하나만 사용합니다.
 
@@ -362,7 +364,7 @@ discovery를 확인합니다.
 
 ## Agent Stack Audit
 
-업데이트 전후에 로컬 Codex, Claude Code, optional Superpowers state, generated Claude plugin bundle을 확인하려면 다음을 실행합니다.
+업데이트 전후에 로컬 Codex, Claude Code, optional Superpowers state, 추론된 Codex lean-mode coverage, generated Claude plugin bundle을 확인하려면 다음을 실행합니다.
 
 ```bash
 python3 scripts/audit_agent_stack.py

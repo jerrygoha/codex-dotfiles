@@ -30,4 +30,5 @@ Preserve established interfaces and style unless the approved scope changes them
 fallbacks explicit, mocks at external boundaries, and unrelated work intact.
 
 Return the behavior changed, files touched, evidence obtained or validly reused, and any concrete
-blocker. Coordination and further delegation remain with the lead.
+blocker. Planning, orchestration, review, branch integration, capability activation, and
+further delegation remain with the lead. Use only task-specific capabilities assigned in the brief.
