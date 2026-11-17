@@ -1,9 +1,12 @@
 import importlib.util
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -109,7 +112,7 @@ class AgentStackAuditTests(unittest.TestCase):
             lines.extend(
                 (
                     "[[skills.config]]",
-                    f'path = "{skills_root / name}"',
+                    f'path = "{skills_root / name / "SKILL.md"}"',
                     f"enabled = {enabled}",
                     "",
                 )
@@ -301,6 +304,20 @@ class AgentStackAuditTests(unittest.TestCase):
             self.assertIn("all 14", result.detail)
             self.assertFalse(audit.should_fail([result], strict=True))
 
+    def test_codex_lean_mode_rejects_directory_paths_ignored_by_runtime(self) -> None:
+        audit = load_audit_module()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            codex_home, skills_root = self.create_curated_superpowers(Path(tmpdir), audit)
+            self.write_disabled_skill_config(codex_home, skills_root, audit.SUPERPOWERS_SKILL_NAMES)
+            config_path = codex_home / "config.toml"
+            config_path.write_text(config_path.read_text().replace('/SKILL.md"', '"'))
+
+            result = audit.check_codex_superpowers_skills(codex_home)
+
+            self.assertEqual(result.status, "error", msg=result.detail)
+            self.assertIn("SKILL.md", result.detail)
+            self.assertTrue(audit.should_fail([result], strict=False))
+
     def test_codex_lean_mode_flags_enabled_or_uncovered_upstream_skills(self) -> None:
         audit = load_audit_module()
         for state in ("enabled", "missing"):
@@ -388,6 +405,57 @@ class AgentStackAuditTests(unittest.TestCase):
             self.assertEqual(result.status, "error", msg=result.detail)
             self.assertIn(str(manual_root), result.detail)
             self.assertIn("not disabled", result.detail)
+
+    def test_retired_plugin_version_still_detects_an_uncovered_replacement(self) -> None:
+        audit = load_audit_module()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            home, retired = self.create_curated_superpowers(root, audit)
+            self.write_disabled_skill_config(home, retired, audit.SUPERPOWERS_SKILL_NAMES)
+            shutil.rmtree(home / audit.REMOTE_SUPERPOWERS_CACHE)
+
+            absent = audit.check_codex_superpowers_skills(home)
+            self.assertEqual(absent.status, "disabled", msg=absent.detail)
+            self.assertIn("retired", absent.detail)
+
+            _, replacement = self.create_curated_superpowers(root, audit, version="6.4.0")
+            uncovered = audit.check_codex_superpowers_skills(home)
+            self.assertEqual(uncovered.status, "error", msg=uncovered.detail)
+            self.assertIn(str(replacement), uncovered.detail)
+            self.assertIn("not disabled", uncovered.detail)
+            self.assertNotIn(str(retired), uncovered.detail)
+
+    def test_installed_plugin_with_missing_skills_still_fails(self) -> None:
+        audit = load_audit_module()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            home, skills = self.create_curated_superpowers(Path(tmpdir), audit)
+            self.write_disabled_skill_config(home, skills, audit.SUPERPOWERS_SKILL_NAMES)
+            shutil.rmtree(skills)
+
+            result = audit.check_codex_superpowers_skills(home)
+            self.assertEqual(result.status, "error", msg=result.detail)
+
+            skills.parent.rmdir()
+            marker_only = audit.check_codex_superpowers_skills(home)
+            self.assertEqual(marker_only.status, "error", msg=marker_only.detail)
+
+    def test_audit_resolves_checkout_from_selected_codex_home(self) -> None:
+        audit = load_audit_module()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            env_home = root / "env-home"
+            cli_home = root / "cli-home"
+            checkout = root / "custom-checkout"
+            with patch.dict(os.environ, CODEX_HOME=str(env_home)):
+                for argv, home, manual in (
+                    ([], env_home, env_home / "superpowers"),
+                    (["--codex-home", str(cli_home)], cli_home, cli_home / "superpowers"),
+                    (["--superpowers-path", str(checkout)], env_home, checkout),
+                ):
+                    with self.subTest(argv=argv):
+                        args = audit.parse_args(argv)
+                        self.assertEqual(Path(args.codex_home), home)
+                        self.assertEqual(Path(args.superpowers_path), manual)
 
     def test_codex_full_upstream_mode_remains_a_valid_optional_state(self) -> None:
         audit = load_audit_module()

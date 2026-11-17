@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -350,9 +351,10 @@ def configured_superpowers_roots(
         if not isinstance(raw_path, str):
             continue
         path = Path(raw_path).expanduser().resolve()
-        if path.parent.name != "skills" or "superpowers" not in path.parts:
+        skill_dir = path.parent if path.name == "SKILL.md" else path
+        if skill_dir.parent.name != "skills" or "superpowers" not in skill_dir.parts:
             continue
-        roots.add(path.parent)
+        roots.add(skill_dir.parent)
         enabled = entry.get("enabled")
         enabled_by_path[path] = enabled if isinstance(enabled, bool) else None
 
@@ -365,9 +367,9 @@ def discover_remote_superpowers_roots(codex_home: Path) -> set[Path]:
     if not install_marker.is_file():
         return set()
     return {
-        path.resolve()
-        for path in cache_root.glob("*/skills")
-        if path.is_dir()
+        (version / "skills").resolve()
+        for version in cache_root.iterdir()
+        if version.is_dir() and not version.name.startswith(".")
     }
 
 
@@ -406,16 +408,34 @@ def check_codex_superpowers_skills(
             )
 
     configured_roots, enabled_by_path = configured_superpowers_roots(entries)
+    cache = (home / REMOTE_SUPERPOWERS_CACHE).resolve()
+    retired_roots = {
+        root for root in configured_roots
+        if root.parent.parent == cache and not root.parent.exists()
+    }
     remote_roots = discover_remote_superpowers_roots(home)
     manual_roots = discover_manual_superpowers_roots(agents_home)
-    roots = configured_roots | remote_roots | manual_roots
+    roots = (configured_roots - retired_roots) | remote_roots | manual_roots
+
+    if (cache / ".codex-remote-plugin-install.json").is_file() and not any(
+        root.is_dir() for root in remote_roots
+    ):
+        return CheckResult(
+            name="codex-superpowers-skills",
+            status="error",
+            required=False,
+            detail=f"{cache}: install marker exists without a cached skills directory",
+        )
 
     if not roots:
+        detail = "no curated or configured upstream Superpowers skill root was found"
+        if retired_roots:
+            detail = "only entries for retired plugin versions remain"
         return CheckResult(
             name="codex-superpowers-skills",
             status="disabled",
             required=False,
-            detail="no curated or configured upstream Superpowers skill root was found",
+            detail=detail,
         )
 
     lean_mode = any(enabled is False for enabled in enabled_by_path.values())
@@ -427,7 +447,11 @@ def check_codex_superpowers_skills(
             detail="upstream Superpowers discovery is present without lean disable entries",
         )
 
-    problems: list[str] = []
+    problems: list[str] = [
+        f"{path}: disable path must point to SKILL.md; directory entries are ignored by Codex"
+        for path, enabled in sorted(enabled_by_path.items())
+        if enabled is False and path.name != "SKILL.md" and path.parent in roots
+    ]
     for root in sorted(roots):
         discovered = {
             path.name
@@ -439,7 +463,7 @@ def check_codex_superpowers_skills(
         uncovered_names = sorted(
             name
             for name in discovered & SUPERPOWERS_SKILL_NAMES
-            if enabled_by_path.get((root / name).resolve()) is not False
+            if enabled_by_path.get((root / name / "SKILL.md").resolve()) is not False
         )
 
         if missing_names:
@@ -602,8 +626,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument(
         "--superpowers-path",
-        default="~/.codex/superpowers",
-        help="Path to the local obra/superpowers checkout.",
+        help="Path to the local obra/superpowers checkout (default: <Codex home>/superpowers).",
     )
     parser.add_argument(
         "--agents-home",
@@ -612,8 +635,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument(
         "--codex-home",
-        default="~/.codex",
-        help="Path to the Codex home whose target-local skill mode should be audited.",
+        default=os.environ.get("CODEX_HOME") or "~/.codex",
+        help="Path to the Codex home to audit (default: CODEX_HOME or ~/.codex).",
     )
     parser.add_argument(
         "--online",
@@ -635,7 +658,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Skip local CLI and user-home checks; verify repository-generated artifacts only.",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.superpowers_path is None:
+        args.superpowers_path = str(Path(args.codex_home) / "superpowers")
+    return args
 
 
 def main(argv: list[str]) -> int:

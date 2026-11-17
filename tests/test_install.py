@@ -1,9 +1,12 @@
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -147,6 +150,43 @@ class InstallScriptTests(unittest.TestCase):
             self.assertFalse(codex_home.exists())
             self.assertFalse(agents_home.exists())
 
+    def test_install_dry_run_uses_codex_home_unless_overridden(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            env_home = Path(tmpdir) / "env-home"
+            explicit_home = Path(tmpdir) / "explicit-home"
+            with patch.dict(os.environ, CODEX_HOME=str(env_home)):
+                for args, target in (
+                    ([], env_home),
+                    (["--codex-home", str(explicit_home)], explicit_home),
+                ):
+                    with self.subTest(target=target):
+                        run = self.run_installer("--partner-name", "Hun", "--dry-run", *args)
+                        self.assertEqual(run.returncode, 0, msg=run.stderr)
+                        self.assertIn(str(target.resolve() / "config.toml"), run.stdout)
+                        self.assertFalse(target.exists())
+
+    def test_reinstall_preserves_modern_and_explicit_v1_agent_controls(self) -> None:
+        for enabled, legacy in ((True, None), (False, False)):
+            with self.subTest(enabled=enabled, legacy=legacy), tempfile.TemporaryDirectory() as tmpdir:
+                home = Path(tmpdir) / "codex"
+                home.mkdir()
+                config = home / "config.toml"
+                existing = (
+                    f"[agents]\nenabled = {str(enabled).lower()}\n"
+                    "[features]\nmemories = false\n"
+                )
+                if legacy is not None:
+                    existing += f"multi_agent = {str(legacy).lower()}\n"
+                config.write_text(existing, encoding="utf-8")
+                run = self.run_installer(
+                    "--partner-name", "Hun", "--codex-home", str(home),
+                    "--agents-home", str(Path(tmpdir) / "agents"),
+                )
+                self.assertEqual(run.returncode, 0, msg=run.stderr)
+                result = tomllib.loads(config.read_text(encoding="utf-8"))
+                self.assertIs(result["agents"]["enabled"], enabled)
+                self.assertEqual(result["features"], tomllib.loads(existing)["features"])
+
     def test_legacy_installer_delegates_to_codex_adapter(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             codex_home = Path(tmpdir) / ".codex"
@@ -284,11 +324,13 @@ class InstallScriptTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (role_dir / "worker.toml").write_text(
+                'model = "local-worker-model"\n'
                 'model_reasoning_effort = "max"\n',
                 encoding="utf-8",
             )
             (role_dir / "reviewer.toml").write_text(
-                'model_reasoning_effort = "ultra"\n',
+                "model = 'local-review-model' # selected locally\n"
+                "model_reasoning_effort = 'ultra' # retained on reinstall\n",
                 encoding="utf-8",
             )
 
@@ -307,8 +349,10 @@ class InstallScriptTests(unittest.TestCase):
             worker = (role_dir / "worker.toml").read_text(encoding="utf-8")
             reviewer = (role_dir / "reviewer.toml").read_text(encoding="utf-8")
             config = (codex_home / "config.toml").read_text(encoding="utf-8")
+            self.assertIn('model = "local-worker-model"', worker)
+            self.assertIn("model = 'local-review-model'", reviewer)
             self.assertIn('model_reasoning_effort = "max"', worker)
-            self.assertIn('model_reasoning_effort = "ultra"', reviewer)
+            self.assertIn("model_reasoning_effort = 'ultra'", reviewer)
             self.assertIn('model = "local-model"', config)
             self.assertIn('model_reasoning_summary = "concise"', config)
             self.assertIn('future_runtime_key = "keep-me"', config)

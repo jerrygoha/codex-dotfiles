@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import os
 import re
 import shutil
 import subprocess
@@ -15,9 +16,12 @@ CODEX_TEMPLATE_ROOT = ".codex/templates"
 PLACEHOLDER_PATTERN = re.compile(r"\{\{([A-Z0-9_]+)\}\}")
 DEFAULT_SUPERPOWERS_REMOTE = "https://github.com/obra/superpowers.git"
 BACKUP_NAMESPACE = ("backups", "agent-bootstrap", "codex")
-ROLE_REASONING_EFFORT_PATTERN = re.compile(
-    r'(?m)^\s*model_reasoning_effort\s*=\s*"(none|minimal|low|medium|high|xhigh|max|ultra)"\s*$'
-)
+ROLE_LOCAL_SELECTION_PATTERNS = {
+    key: re.compile(
+        rf"""(?m)^[ \t]*{key}[ \t]*=[ \t]*("(?:\\.|[^"\\])*"|'[^']*')[ \t]*(?:#.*)?$"""
+    )
+    for key in ("model", "model_reasoning_effort")
+}
 TOML_HEADER_PATTERN = re.compile(r"^\s*(\[\[?[^\]]+\]\]?)\s*(?:#.*)?$")
 TOML_KEY_PART = r'(?:[A-Za-z0-9_-]+|"(?:\\.|[^"\\])*"|\'[^\']*\')'
 TOML_ASSIGNMENT_PATTERN = re.compile(
@@ -37,8 +41,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--codex-home",
-        default="~/.codex",
-        help="Target Codex home directory. Defaults to ~/.codex.",
+        default=os.environ.get("CODEX_HOME") or "~/.codex",
+        help="Target Codex home directory. Defaults to CODEX_HOME or ~/.codex.",
     )
     parser.add_argument(
         "--agents-home",
@@ -97,28 +101,34 @@ def shared_source_files(repo_root: Path) -> list[tuple[Path, Path]]:
     return files
 
 
-def existing_role_reasoning_efforts(
+def existing_role_selections(
     target_root: Path,
     relative_paths: list[Path],
-) -> dict[Path, str]:
-    efforts: dict[Path, str] = {}
+) -> dict[Path, dict[str, str]]:
+    selections: dict[Path, dict[str, str]] = {}
     for relative in relative_paths:
         if relative.parent != Path("agents") or relative.suffix != ".toml":
             continue
         destination = target_root / relative
         if not destination.is_file():
             continue
-        match = ROLE_REASONING_EFFORT_PATTERN.search(destination.read_text(encoding="utf-8"))
-        if match is not None:
-            efforts[relative] = match.group(1)
-    return efforts
+        preamble, _ = split_toml_sections(destination.read_text(encoding="utf-8"))
+        content = "\n".join(preamble)
+        overrides = {
+            key: match.group(1)
+            for key, pattern in ROLE_LOCAL_SELECTION_PATTERNS.items()
+            if (match := pattern.search(content)) is not None
+        }
+        if overrides:
+            selections[relative] = overrides
+    return selections
 
 
-def apply_role_reasoning_effort(rendered: str, effort: str | None) -> str:
-    if effort is None:
-        return rendered
-    without_existing = ROLE_REASONING_EFFORT_PATTERN.sub("", rendered).rstrip()
-    return f'{without_existing}\nmodel_reasoning_effort = "{effort}"\n'
+def apply_role_selections(rendered: str, selections: dict[str, str] | None) -> str:
+    for key, value in (selections or {}).items():
+        rendered = ROLE_LOCAL_SELECTION_PATTERNS[key].sub("", rendered).rstrip()
+        rendered = f"{rendered}\n{key} = {value}\n"
+    return rendered
 
 
 def existing_machine_local_config(target_root: Path) -> str | None:
@@ -220,8 +230,18 @@ def apply_machine_local_config(
     for header, lines in existing_sections:
         existing_by_header.setdefault(header, []).append(lines)
 
+    has_agent_switch = any(
+        key == ("enabled",)
+        for section in existing_by_header.get("[agents]", [])
+        for key, _ in assignment_chunks(section[1:])
+    )
     merged_sections: list[list[str]] = []
     for header, template_lines in template_sections:
+        if header == "[features]" and has_agent_switch:
+            # The modern switch and an explicit V1 fallback are independent target choices.
+            template_lines = [
+                line for line in template_lines if not re.match(r"^\s*multi_agent\s*=", line)
+            ]
         matching = existing_by_header.pop(header, [])
         if header.startswith("[[") or not matching:
             merged_sections.append(template_lines)
@@ -272,6 +292,7 @@ def verify_install(
     codex_home_abs: str,
     expected_prompt_paths: list[Path],
     expected_role_config_paths: list[Path],
+    role_selections: dict[Path, dict[str, str]],
 ) -> None:
     required_files = [
         target_root / "AGENTS.md",
@@ -298,8 +319,15 @@ def verify_install(
             raise RuntimeError(
                 f"{role_config_path} is missing expected model instructions file: {expected_instruction}"
             )
-        if re.search(r"(?m)^\s*model\s*=", role_config_text):
-            raise RuntimeError(f"{role_config_path} must not set role-level model")
+        match = ROLE_LOCAL_SELECTION_PATTERNS["model"].search(role_config_text)
+        actual_model = match.group(1) if match is not None else None
+        expected_model = role_selections.get(
+            role_config_path.relative_to(target_root), {}
+        ).get("model")
+        if actual_model != expected_model or (
+            match is None and re.search(r"(?m)^\s*model\s*=", role_config_text)
+        ):
+            raise RuntimeError(f"{role_config_path} changed the target-local model selection")
 
 
 def verify_superpowers_symlink(codex_home: Path, agents_home: Path) -> None:
@@ -520,7 +548,7 @@ def main() -> int:
     files = [source for source, _ in managed_sources]
     relative_paths = [relative for _, relative in managed_sources]
     managed_paths = [target_root / relative for relative in relative_paths]
-    role_reasoning_efforts = existing_role_reasoning_efforts(target_root, relative_paths)
+    role_selections = existing_role_selections(target_root, relative_paths)
     machine_local_config = existing_machine_local_config(target_root)
 
     if args.dry_run:
@@ -547,9 +575,9 @@ def main() -> int:
         destination = target_root / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         rendered = render_template(source.read_text(encoding="utf-8"), replacements, source)
-        rendered = apply_role_reasoning_effort(
+        rendered = apply_role_selections(
             rendered,
-            role_reasoning_efforts.get(relative),
+            role_selections.get(relative),
         )
         if relative == Path("config.toml"):
             rendered = apply_machine_local_config(
@@ -577,7 +605,7 @@ def main() -> int:
         for path in relative_paths
         if path.parts and path.parts[0] == "agents" and path.suffix == ".toml"
     ]
-    verify_install(target_root, str(target_root), prompt_paths, role_config_paths)
+    verify_install(target_root, str(target_root), prompt_paths, role_config_paths, role_selections)
     if args.superpowers_mode == "manual":
         verify_superpowers_symlink(target_root, agents_home)
 

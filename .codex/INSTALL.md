@@ -20,10 +20,10 @@ unless duplicate skill entries are intentional.
 
 After the user chooses lean mode, disable every discovered upstream Superpowers skill with
 target-local `skills.config` entries and keep the four lean adaptations explicit-use. Resolve the
-current skill folders from this machine and re-resolve them after curated plugin updates; never copy
-another machine's versioned plugin cache paths. `python3 scripts/audit_agent_stack.py` infers this
-mode from explicit disable entries and flags incomplete coverage, new cache paths, and new upstream
-skills.
+absolute `SKILL.md` paths on this machine and recheck them after curated plugin updates.
+`python3 scripts/audit_agent_stack.py` uses the disable entries to recognize lean mode even after
+a cached version has been removed. It checks replacement versions, active manual links, and
+coverage of newly discovered skills.
 
 Basic Memory and Computer Use or browser control are separate optional choices. Ask about each one
 independently and keep MCP commands, hooks, mappings, app paths, permissions, auth state, and browser
@@ -62,6 +62,11 @@ bash .codex/install.sh \
 
 ## Verify
 
+Run `codex doctor --summary` to check the current CLI, configuration, MCP setup, and connectivity.
+The installer and agent-stack audit both accept `--codex-home` and otherwise use `CODEX_HOME`
+when set, falling back to `~/.codex`. The audit looks for the manual checkout under the selected
+Codex home unless you pass `--superpowers-path`.
+
 For the default `skip` choice, verify that the installer left any existing Superpowers discovery
 unchanged. If manual mode was explicitly selected, verify:
 
@@ -82,6 +87,14 @@ bash .codex/install.sh --partner-name "<chosen-name>"
 
 The re-run also defaults to `skip`. Add `--superpowers-mode manual` only when the user still wants
 the manual checkout updated.
+
+On a client that supports `[agents].enabled`, an existing setting there takes precedence over the
+template's legacy `[features].multi_agent` default during installation. An explicit local V1
+fallback setting is preserved alongside the modern switch.
+
+Codex CLI 0.169 loads a named profile from `<Codex home>/<name>.config.toml`. To migrate a
+legacy `[profiles.<name>]` table, move its settings to the top level of that file and remove the
+old table from the base config. Verify selection with `codex -p <name> mcp list`.
 
 ## Frontend Design Pack
 
